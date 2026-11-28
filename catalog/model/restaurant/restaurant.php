@@ -7,7 +7,7 @@ class Restaurant extends \Opencart\System\Engine\Model {
         $sql = "SELECT * FROM `" . DB_PREFIX . "restuarant` WHERE status = 1";
         
         if (!empty($pincode)) {
-            $sql .= " AND pincode = '" . $this->db->escape($pincode) . "'";
+            $sql .= " AND FIND_IN_SET('" . $this->db->escape(trim($pincode)) . "', pincode)";
         }
         
         if ($is_veg !== '' && $is_veg !== null) {
@@ -42,7 +42,7 @@ class Restaurant extends \Opencart\System\Engine\Model {
         $sql = "SELECT * FROM `" . DB_PREFIX . "restuarant` WHERE status = 1 AND rating > 3.5";
         
         if (!empty($pincode)) {
-            $sql .= " AND pincode = '" . $this->db->escape($pincode) . "'";
+            $sql .= " AND FIND_IN_SET('" . $this->db->escape(trim($pincode)) . "', pincode)";
         }
         
         if ($is_veg !== '' && $is_veg !== null) {
@@ -68,6 +68,7 @@ class Restaurant extends \Opencart\System\Engine\Model {
         
         if ($query->num_rows) {
             $restaurant = $query->row;
+            $restaurant['pincodes'] = array_values(array_filter(array_map('trim', explode(',', (string)$restaurant['pincode']))));
             $restaurant['banners'] = $this->getRestaurantBanners($restaurant['id']);
             $restaurant['operation_days'] = $this->getRestaurantOperationDays($restaurant['id']);
             return $restaurant;
@@ -87,7 +88,7 @@ class Restaurant extends \Opencart\System\Engine\Model {
                 address = '" . $this->db->escape($data['address'] ?? '') . "',
                 logo = '" . $this->db->escape($data['logo'] ?? '') . "',
                 sequence = '" . (int)($data['sequence'] ?? 0) . "',
-                pincode = '" . $this->db->escape($data['pincode'] ?? '') . "',
+                pincode = '" . $this->db->escape($this->normalizePincodes($data['pincode'] ?? '')) . "',
                 is_veg = '" . (int)($data['is_veg'] ?? 0) . "',
                 rating = '" . (float)($data['rating'] ?? 0) . "',
                 status = '" . (int)($data['status'] ?? 1) . "'
@@ -120,7 +121,7 @@ class Restaurant extends \Opencart\System\Engine\Model {
                 address = '" . $this->db->escape($data['address'] ?? '') . "',
                 logo = '" . $this->db->escape($data['logo'] ?? '') . "',
                 sequence = '" . (int)($data['sequence'] ?? 0) . "',
-                pincode = '" . $this->db->escape($data['pincode'] ?? '') . "',
+                pincode = '" . $this->db->escape($this->normalizePincodes($data['pincode'] ?? '')) . "',
                 is_veg = '" . (int)($data['is_veg'] ?? 0) . "',
                 rating = '" . (float)($data['rating'] ?? 0) . "',
                 status = '" . (int)($data['status'] ?? 1) . "'
@@ -165,6 +166,20 @@ class Restaurant extends \Opencart\System\Engine\Model {
             $this->db->query("ROLLBACK");
             throw $e;
         }
+    }
+
+    private function normalizePincodes($pincode): string {
+        if (is_array($pincode)) {
+            $pincodes = $pincode;
+        } else {
+            $pincodes = explode(',', (string)$pincode);
+        }
+
+        $pincodes = array_values(array_unique(array_filter(array_map('trim', $pincodes), function ($code) {
+            return $code !== '';
+        })));
+
+        return implode(',', $pincodes);
     }
 
     private function insertRestaurantBanners($restaurant_id, $banners) {

@@ -63,6 +63,103 @@ class Restaurant extends \Opencart\System\Engine\Model {
         return $restaurants;
     }
 
+    public function getOfferBanners($pincode = '', $is_veg = '') {
+        $table = DB_PREFIX . 'offer_banners';
+
+        // Ensure table exists (created by offer_banners.php admin page)
+        $tableCheck = $this->db->query("SHOW TABLES LIKE '" . $this->db->escape($table) . "'");
+        if ($tableCheck->num_rows == 0) {
+            return [];
+        }
+
+        // Get restaurant IDs matching location filters (same as getRestaurants)
+        $sql = "SELECT id FROM `" . DB_PREFIX . "restuarant` WHERE status = 1";
+        if (!empty($pincode)) {
+            $sql .= " AND FIND_IN_SET('" . $this->db->escape(trim($pincode)) . "', pincode)";
+        }
+        if ($is_veg !== '' && $is_veg !== null) {
+            $sql .= " AND is_veg = '" . (int)$is_veg . "'";
+        }
+        $query = $this->db->query($sql);
+        $restaurantIds = array_map('intval', array_column($query->rows, 'id'));
+
+        $banners = $this->db->query("SELECT * FROM `" . $table . "` WHERE status = 1 ORDER BY sort_order ASC, id ASC")->rows;
+
+        $now = time();
+        $today = strtolower(date('l'));
+        $currentTime = date('H:i:s');
+
+        $active = [];
+        $defaults = [];
+
+        foreach ($banners as $banner) {
+            // Restaurant/location match: empty restaurant_ids = all restaurants
+            if (!empty($banner['restaurant_ids'])) {
+                $bannerRestIds = array_filter(array_map('intval', explode(',', $banner['restaurant_ids'])));
+                if (empty(array_intersect($bannerRestIds, $restaurantIds))) {
+                    continue;
+                }
+            }
+
+            // Schedule check
+            $isActive = true;
+
+            if (!empty($banner['offer_from']) && $now < strtotime($banner['offer_from'])) {
+                $isActive = false;
+            }
+            if (!empty($banner['offer_to']) && $now > strtotime($banner['offer_to'])) {
+                $isActive = false;
+            }
+
+            if ($isActive && !empty($banner['offer_days'])) {
+                $days = array_map('strtolower', array_map('trim', explode(',', $banner['offer_days'])));
+                if (!in_array($today, $days)) {
+                    $isActive = false;
+                }
+            }
+
+            if ($isActive && (!empty($banner['offer_time_from']) || !empty($banner['offer_time_to']))) {
+                $from = !empty($banner['offer_time_from']) ? substr($banner['offer_time_from'], 0, 8) : '00:00:00';
+                $to = !empty($banner['offer_time_to']) ? substr($banner['offer_time_to'], 0, 8) : '23:59:59';
+                // Handle overnight windows (e.g. 22:00 - 02:00)
+                if ($from <= $to) {
+                    if ($currentTime < $from || $currentTime > $to) {
+                        $isActive = false;
+                    }
+                } else {
+                    if ($currentTime < $from && $currentTime > $to) {
+                        $isActive = false;
+                    }
+                }
+            }
+
+            if ($isActive) {
+                $active[] = $banner;
+            } elseif (!empty($banner['is_default'])) {
+                $defaults[] = $banner;
+            }
+        }
+
+        // Return active offer banners; fallback to default banners
+        $result = !empty($active) ? $active : $defaults;
+
+        // Attach restaurant details for each banner's restaurant_ids
+        foreach ($result as &$banner) {
+            $banner['restaurants'] = [];
+            if (!empty($banner['restaurant_ids'])) {
+                $ids = array_filter(array_map('intval', explode(',', $banner['restaurant_ids'])));
+                if (!empty($ids)) {
+                    $idList = implode(',', $ids);
+                    $restQuery = $this->db->query("SELECT id, name, url, logo FROM `" . DB_PREFIX . "restuarant` WHERE id IN (" . $idList . ")");
+                    $banner['restaurants'] = $restQuery->rows;
+                }
+            }
+        }
+        unset($banner);
+
+        return $result;
+    }
+
     public function getRestaurant($restaurant_id) {
         $query = $this->db->query("SELECT * FROM `" . DB_PREFIX . "restuarant` WHERE id = '" . (int)$restaurant_id . "'");
         

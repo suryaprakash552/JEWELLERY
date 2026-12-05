@@ -358,6 +358,7 @@ function sendFCMNotification($accessToken, $projectId, $title, $body, $imageUrl)
             </div>
             
             <button type="submit" class="btn btn-primary" id="sendBtn">Send Notification</button>
+            <a href="offer_banners.php" class="btn btn-primary" style="display:block;text-align:center;text-decoration:none;background:#6c757d;">Manage Offer Banners</a>
         </form>
     </div>
     

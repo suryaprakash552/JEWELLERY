@@ -275,6 +275,19 @@ function sendFCMNotification($accessToken, $projectId, $title, $body, $imageUrl)
             transform: translateY(-2px);
             box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
         }
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+            text-decoration: none;
+            display: block;
+            text-align: center;
+            cursor: pointer;
+        }
+        .btn-secondary:hover {
+            background: #5a6268;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.2);
+        }
         .btn-primary:disabled {
             opacity: 0.6;
             cursor: not-allowed;
@@ -358,7 +371,7 @@ function sendFCMNotification($accessToken, $projectId, $title, $body, $imageUrl)
             </div>
             
             <button type="submit" class="btn btn-primary" id="sendBtn">Send Notification</button>
-            <a href="offer_banners.php" class="btn btn-primary" style="display:block;text-align:center;text-decoration:none;background:#6c757d;">Manage Offer Banners</a>
+            <button type="button" class="btn btn-secondary" onclick="window.location.href='offer_banners.php'">Manage Offer Banners</button>
         </form>
     </div>
     

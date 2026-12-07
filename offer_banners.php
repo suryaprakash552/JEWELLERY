@@ -74,6 +74,152 @@ if (!in_array('sort_order', $columns)) {
     $db->query("ALTER TABLE `{$table}` ADD COLUMN `sort_order` INT NOT NULL DEFAULT 0 AFTER `is_default`");
 }
 
+session_start();
+
+// Logout
+if (isset($_GET['logout'])) {
+    unset($_SESSION['offer_banner_user']);
+    header('Location: offer_banners.php');
+    exit;
+}
+
+// Login handler - authenticate against customer table
+$loginError = '';
+if (isset($_POST['login_email'])) {
+    $loginEmail = trim($_POST['login_email'] ?? '');
+    $loginPassword = (string)($_POST['login_password'] ?? '');
+
+    $stmt = $db->prepare("SELECT * FROM `" . DB_PREFIX . "customer` WHERE LCASE(`email`) = ? AND `status` = '1'");
+    $stmt->bind_param('s', $loginEmail);
+    $stmt->execute();
+    $customer = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    $valid = false;
+    if ($customer) {
+        $hash = $customer['password'];
+        if (password_verify($loginPassword, $hash)) {
+            $valid = true;
+        } elseif (!empty($customer['salt']) && $hash === sha1($customer['salt'] . sha1($customer['salt'] . sha1($loginPassword)))) {
+            // OpenCart legacy salted sha1
+            $valid = true;
+        } elseif ($hash === md5($loginPassword)) {
+            // Legacy md5
+            $valid = true;
+        }
+    }
+
+    if ($valid) {
+        $_SESSION['offer_banner_user'] = [
+            'customer_id' => $customer['customer_id'],
+            'name' => trim($customer['firstname'] . ' ' . $customer['lastname']),
+            'email' => $customer['email'],
+        ];
+        header('Location: offer_banners.php');
+        exit;
+    }
+
+    $loginError = 'Invalid email or password.';
+}
+
+// Auth gate - show login page if not authenticated
+if (empty($_SESSION['offer_banner_user'])) {
+    ?>
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Login - Offer Banners</title>
+        <style>
+            * { margin: 0; padding: 0; box-sizing: border-box; }
+            body {
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                background: #FAFAFA;
+                min-height: 100vh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 20px;
+            }
+            .login-card {
+                background: white;
+                border-radius: 12px;
+                box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+                padding: 35px;
+                width: 100%;
+                max-width: 400px;
+            }
+            h1 { color: #333; font-size: 24px; margin-bottom: 5px; }
+            .subtitle { color: #666; font-size: 14px; margin-bottom: 25px; }
+            .form-group { margin-bottom: 18px; }
+            label { display: block; margin-bottom: 8px; color: #333; font-weight: 600; font-size: 14px; }
+            input[type="email"], input[type="password"] {
+                width: 100%;
+                padding: 12px 15px;
+                border: 2px solid #e0e0e0;
+                border-radius: 8px;
+                font-size: 15px;
+            }
+            input:focus { outline: none; border-color: #EF6C00; }
+            .btn {
+                width: 100%;
+                padding: 14px;
+                border: none;
+                border-radius: 8px;
+                font-size: 16px;
+                font-weight: 600;
+                cursor: pointer;
+                background: #EF6C00;
+                color: white;
+            }
+            .btn:hover { background: #d95f00; }
+            .error {
+                background: #f8d7da;
+                color: #721c24;
+                border: 1px solid #f5c6cb;
+                padding: 12px 15px;
+                border-radius: 8px;
+                margin-bottom: 20px;
+                font-size: 14px;
+            }
+            .back-link {
+                display: inline-block;
+                margin-bottom: 15px;
+                color: #EF6C00;
+                text-decoration: none;
+                font-weight: 600;
+                font-size: 14px;
+            }
+            .back-link:hover { text-decoration: underline; }
+        </style>
+    </head>
+    <body>
+        <div class="login-card">
+            <a href="send_notification.php" class="back-link">&larr; Back to Send Notification</a>
+            <h1>Offer Banners</h1>
+            <p class="subtitle">Please login to continue</p>
+            <?php if ($loginError): ?>
+                <div class="error"><?php echo htmlspecialchars($loginError); ?></div>
+            <?php endif; ?>
+            <form method="POST" action="offer_banners.php">
+                <div class="form-group">
+                    <label for="login_email">Email</label>
+                    <input type="email" id="login_email" name="login_email" required autofocus>
+                </div>
+                <div class="form-group">
+                    <label for="login_password">Password</label>
+                    <input type="password" id="login_password" name="login_password" required>
+                </div>
+                <button type="submit" class="btn">Login</button>
+            </form>
+        </div>
+    </body>
+    </html>
+    <?php
+    exit;
+}
+
 $message = '';
 $messageType = '';
 $editBanner = null;
@@ -452,9 +598,18 @@ function bannerRestaurants($idsStr, $map) {
 </head>
 <body>
     <div class="container">
-        <a href="send_notification.php" class="back-link">&larr; Back to Send Notification</a>
-        <h1>Offer Banners</h1>
-        <p class="subtitle">Create and manage offer banners</p>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+            <div>
+                <a href="send_notification.php" class="back-link">&larr; Back to Send Notification</a>
+                <h1>Offer Banners</h1>
+                <p class="subtitle">Create and manage offer banners</p>
+            </div>
+            <div style="font-size:14px;color:#666;">
+                Logged in as <strong><?php echo htmlspecialchars($_SESSION['offer_banner_user']['email']); ?></strong>
+                &nbsp;|&nbsp;
+                <a href="offer_banners.php?logout=1" style="color:#c0392b;">Logout</a>
+            </div>
+        </div>
 
         <?php if ($message): ?>
             <div class="message <?php echo $messageType; ?>" id="messageBox">

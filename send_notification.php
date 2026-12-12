@@ -372,6 +372,7 @@ function sendFCMNotification($accessToken, $projectId, $title, $body, $imageUrl)
             
             <button type="submit" class="btn btn-primary" id="sendBtn">Send Notification</button>
             <button type="button" class="btn btn-secondary" onclick="window.location.href='offer_banners.php'">Manage Offer Banners</button>
+            <button type="button" class="btn btn-secondary" onclick="window.location.href='media_upload.php'">Manage Media</button>
         </form>
     </div>
     

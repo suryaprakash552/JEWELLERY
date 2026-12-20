@@ -31,6 +31,7 @@ $db->query("CREATE TABLE IF NOT EXISTS `{$table}` (
     `offer_time_from` TIME NULL,
     `offer_time_to` TIME NULL,
     `is_default` TINYINT(1) NOT NULL DEFAULT 0,
+    `promotion_banner` TINYINT(1) NOT NULL DEFAULT 0,
     `sort_order` INT NOT NULL DEFAULT 0,
     `color` VARCHAR(20) NOT NULL DEFAULT '#EF6C00',
     `offer_type` VARCHAR(20) NOT NULL DEFAULT 'flat',
@@ -69,6 +70,9 @@ if (!in_array('offer_time_to', $columns)) {
 }
 if (!in_array('is_default', $columns)) {
     $db->query("ALTER TABLE `{$table}` ADD COLUMN `is_default` TINYINT(1) NOT NULL DEFAULT 0 AFTER `offer_to`");
+}
+if (!in_array('promotion_banner', $columns)) {
+    $db->query("ALTER TABLE `{$table}` ADD COLUMN `promotion_banner` TINYINT(1) NOT NULL DEFAULT 0 AFTER `is_default`");
 }
 if (!in_array('sort_order', $columns)) {
     $db->query("ALTER TABLE `{$table}` ADD COLUMN `sort_order` INT NOT NULL DEFAULT 0 AFTER `is_default`");
@@ -245,6 +249,17 @@ if (isset($_GET['toggle'])) {
     exit;
 }
 
+// Handle promotion banner toggle
+if (isset($_GET['ptoggle'])) {
+    $id = (int)$_GET['ptoggle'];
+    $stmt = $db->prepare("UPDATE `{$table}` SET promotion_banner = 1 - promotion_banner, date_modified = NOW() WHERE id = ?");
+    $stmt->bind_param('i', $id);
+    $stmt->execute();
+    $stmt->close();
+    header('Location: offer_banners.php');
+    exit;
+}
+
 // Handle delete
 if (isset($_GET['delete'])) {
     $id = (int)$_GET['delete'];
@@ -290,6 +305,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $offerTimeFrom = !empty($_POST['offer_time_from']) ? date('H:i:s', strtotime($_POST['offer_time_from'])) : null;
     $offerTimeTo = !empty($_POST['offer_time_to']) ? date('H:i:s', strtotime($_POST['offer_time_to'])) : null;
     $isDefault = isset($_POST['is_default']) ? 1 : 0;
+    $promotionBanner = isset($_POST['promotion_banner']) ? 1 : 0;
     $status = isset($_POST['status']) ? 1 : 0;
     $sortOrder = (int)($_POST['sort_order'] ?? 0);
     $color = trim($_POST['color'] ?? '#EF6C00');
@@ -328,15 +344,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if ($id > 0) {
-            $stmt = $db->prepare("UPDATE `{$table}` SET title=?, heading=?, image=?, restaurant_ids=?, description=?, offer_from=?, offer_to=?, offer_days=?, offer_time_from=?, offer_time_to=?, is_default=?, sort_order=?, color=?, offer_type=?, offer_value=?, status=?, date_modified=NOW() WHERE id=?");
-            $stmt->bind_param('ssssssssssiissdii', $title, $heading, $imagePath, $restaurantIdsStr, $description, $offerFrom, $offerTo, $offerDaysStr, $offerTimeFrom, $offerTimeTo, $isDefault, $sortOrder, $color, $offerType, $offerValue, $status, $id);
+            $stmt = $db->prepare("UPDATE `{$table}` SET title=?, heading=?, image=?, restaurant_ids=?, description=?, offer_from=?, offer_to=?, offer_days=?, offer_time_from=?, offer_time_to=?, is_default=?, promotion_banner=?, sort_order=?, color=?, offer_type=?, offer_value=?, status=?, date_modified=NOW() WHERE id=?");
+            $stmt->bind_param('ssssssssssiiissdii', $title, $heading, $imagePath, $restaurantIdsStr, $description, $offerFrom, $offerTo, $offerDaysStr, $offerTimeFrom, $offerTimeTo, $isDefault, $promotionBanner, $sortOrder, $color, $offerType, $offerValue, $status, $id);
             $ok = $stmt->execute();
             $stmt->close();
             $message = $ok ? 'Banner updated successfully.' : 'Failed to update banner.';
             $messageType = $ok ? 'success' : 'error';
         } else {
-            $stmt = $db->prepare("INSERT INTO `{$table}` (title, heading, image, restaurant_ids, description, offer_from, offer_to, offer_days, offer_time_from, offer_time_to, is_default, sort_order, color, offer_type, offer_value, status, date_added, date_modified) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())");
-            $stmt->bind_param('ssssssssssiissdi', $title, $heading, $imagePath, $restaurantIdsStr, $description, $offerFrom, $offerTo, $offerDaysStr, $offerTimeFrom, $offerTimeTo, $isDefault, $sortOrder, $color, $offerType, $offerValue, $status);
+            $stmt = $db->prepare("INSERT INTO `{$table}` (title, heading, image, restaurant_ids, description, offer_from, offer_to, offer_days, offer_time_from, offer_time_to, is_default, promotion_banner, sort_order, color, offer_type, offer_value, status, date_added, date_modified) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())");
+            $stmt->bind_param('ssssssssssiiissdi', $title, $heading, $imagePath, $restaurantIdsStr, $description, $offerFrom, $offerTo, $offerDaysStr, $offerTimeFrom, $offerTimeTo, $isDefault, $promotionBanner, $sortOrder, $color, $offerType, $offerValue, $status);
             $ok = $stmt->execute();
             $stmt->close();
             $message = $ok ? 'Banner added successfully.' : 'Failed to add banner.';
@@ -726,6 +742,13 @@ function bannerRestaurants($idsStr, $map) {
                         </label>
                     </div>
                     <div class="form-group">
+                        <label>Promotion Banner</label>
+                        <label class="checkbox-item" style="padding-top:10px;">
+                            <input type="checkbox" name="promotion_banner" value="1" <?php echo !empty($editBanner['promotion_banner']) ? 'checked' : ''; ?>>
+                            Show in promotions
+                        </label>
+                    </div>
+                    <div class="form-group">
                         <label>Status</label>
                         <label class="checkbox-item" style="padding-top:10px;">
                             <input type="checkbox" name="status" value="1" <?php echo !isset($editBanner) || !empty($editBanner['status']) ? 'checked' : ''; ?>>
@@ -773,6 +796,7 @@ function bannerRestaurants($idsStr, $map) {
                             <th>Days</th>
                             <th>Daily Time</th>
                             <th>Default</th>
+                            <th>Promo</th>
                             <th>Color</th>
                             <th>Offer</th>
                             <th>Status</th>
@@ -797,6 +821,11 @@ function bannerRestaurants($idsStr, $map) {
                                 <td><?php echo !empty($b['offer_days']) ? htmlspecialchars(implode(', ', array_map('ucfirst', explode(',', $b['offer_days'])))) : 'Every day'; ?></td>
                                 <td><?php echo (!empty($b['offer_time_from']) || !empty($b['offer_time_to'])) ? htmlspecialchars((!empty($b['offer_time_from']) ? date('h:i A', strtotime($b['offer_time_from'])) : '-') . ' - ' . (!empty($b['offer_time_to']) ? date('h:i A', strtotime($b['offer_time_to'])) : '-')) : '-'; ?></td>
                                 <td><?php echo !empty($b['is_default']) ? 'Yes' : 'No'; ?></td>
+                                <td>
+                                    <a href="offer_banners.php?ptoggle=<?php echo $b['id']; ?>" class="btn btn-small <?php echo !empty($b['promotion_banner']) ? 'btn-edit' : 'btn-delete'; ?>">
+                                        <?php echo !empty($b['promotion_banner']) ? 'ON' : 'OFF'; ?>
+                                    </a>
+                                </td>
                                 <td><span class="color-dot" style="background:<?php echo htmlspecialchars($b['color']); ?>"></span></td>
                                 <td><?php echo ucfirst($b['offer_type']); ?>: <?php echo $b['offer_type'] === 'percentage' ? $b['offer_value'] . '%' : '$' . number_format($b['offer_value'], 2); ?></td>
                                 <td>

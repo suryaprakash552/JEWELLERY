@@ -90,13 +90,19 @@ class Restaurant extends \Opencart\System\Engine\Model {
         return $restaurants;
     }
 
-    public function getOfferBanners($pincode = '', $is_veg = '') {
+    public function getOfferBanners($pincode = '', $is_veg = '', $promotionOnly = false) {
         $table = DB_PREFIX . 'offer_banners';
 
         // Ensure table exists (created by offer_banners.php admin page)
         $tableCheck = $this->db->query("SHOW TABLES LIKE '" . $this->db->escape($table) . "'");
         if ($tableCheck->num_rows == 0) {
             return [];
+        }
+
+        // Ensure promotion_banner column exists
+        $colCheck = $this->db->query("SHOW COLUMNS FROM `" . $table . "` LIKE 'promotion_banner'");
+        if ($colCheck->num_rows == 0) {
+            $this->db->query("ALTER TABLE `" . $table . "` ADD COLUMN `promotion_banner` TINYINT(1) NOT NULL DEFAULT 0 AFTER `is_default`");
         }
 
         // Get restaurant IDs matching location filters (same as getRestaurants)
@@ -110,7 +116,14 @@ class Restaurant extends \Opencart\System\Engine\Model {
         $query = $this->db->query($sql);
         $restaurantIds = array_map('intval', array_column($query->rows, 'id'));
 
-        $banners = $this->db->query("SELECT * FROM `" . $table . "` WHERE status = 1 ORDER BY sort_order ASC, id ASC")->rows;
+        $bannerSql = "SELECT * FROM `" . $table . "` WHERE status = 1";
+        if ($promotionOnly) {
+            $bannerSql .= " AND promotion_banner = 1";
+        } else {
+            $bannerSql .= " AND promotion_banner = 0";
+        }
+        $bannerSql .= " ORDER BY sort_order ASC, id ASC";
+        $banners = $this->db->query($bannerSql)->rows;
 
         $now = time();
         $today = strtolower(date('l'));
